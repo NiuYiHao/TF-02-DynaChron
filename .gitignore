@@ -184,3 +184,20 @@ Thumbs.db
 # Common editor files
 *~
 *.swp
+
+# --- Research Data & Outputs ---
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+results/*
+!results/figures/
+results/figures/*
+!results/figures/.gitkeep
+*.h5
+*.h5ad
+*.fastq*
+*.bam
+*.nc
+*.pth
+*.ckpt
