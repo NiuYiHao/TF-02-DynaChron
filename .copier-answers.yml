@@ -1,0 +1,13 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: 2026.08.14
+_src_path: gh:scientific-python/cookie
+backend: hatch
+docs: sphinx
+email: user@example.com
+full_name: Yihao Niu
+license: MIT
+org: Yihao-Niu
+project_name: DynaChron
+project_short_description: A great package.
+url: https://github.com/Yihao-Niu/DynaChron
+vcs: true
