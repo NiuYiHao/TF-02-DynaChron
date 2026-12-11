@@ -1,15 +1,18 @@
 """RRM1 alignment, multi-model PDB export and independent camera-space readback."""
 
 from __future__ import annotations
+
 import hashlib
 import json
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
+
 import numpy as np
 from matplotlib.figure import Figure
 from PIL import Image
+
 from .matching import Array, project
 
 Region = tuple[str, int, int]

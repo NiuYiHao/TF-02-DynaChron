@@ -24,6 +24,7 @@ from .utils import save_npz, staged_output
 
 if TYPE_CHECKING:
     from pathlib import Path
+
     from .matching import Array, Fit
 
 

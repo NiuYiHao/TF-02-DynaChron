@@ -38,7 +38,20 @@ def typing(session: nox.Session) -> None:
     session.install(
         "mypy==2.3.0", "nox", "pytest", "types-PyYAML", "pandas-stubs", "scipy-stubs"
     )
-    session.run("mypy", "src", "tests", "scripts", "noxfile.py")
+    # Match the installed annotations to the interpreter that selected their wheels.
+    interpreter = session.run(
+        "python", "-c", "import sys; print('%d.%d' % sys.version_info[:2])", silent=True
+    )
+    assert isinstance(interpreter, str)
+    session.run(
+        "mypy",
+        "--python-version",
+        interpreter.strip(),
+        "src",
+        "tests",
+        "scripts",
+        "noxfile.py",
+    )
 
 
 def _install_science(session: nox.Session) -> None:

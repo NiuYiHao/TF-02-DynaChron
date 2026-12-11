@@ -14,6 +14,7 @@ from .utils import save_npz
 
 if TYPE_CHECKING:
     from pathlib import Path
+
     from numpy.typing import NDArray
 
 
@@ -33,7 +34,11 @@ def preprocess_frame(
     pixels: NDArray[Any], region: NDArray[Any], fid: int
 ) -> tuple[tuple[float, float], NDArray[Any], NDArray[Any]]:
     """Crop at the mask centroid, suppress background and normalize the fit image."""
-    from scipy.ndimage import gaussian_filter, map_coordinates  # noqa: PLC0415 - NP5 extra
+    from scipy.ndimage import (  # noqa: PLC0415 - NP5 extra
+        gaussian_filter,
+        map_coordinates,
+    )
+
     from .matching import CENTER, SIZE, WINDOW  # noqa: PLC0415 - NP5 extra
 
     if pixels.ndim != 2 or pixels.shape != region.shape or region.min() == region.max():

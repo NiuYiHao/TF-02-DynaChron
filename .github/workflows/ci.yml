@@ -40,6 +40,7 @@ jobs:
       - uses: j178/prek-action@v2
 
       - name: Run Pylint
+        if: ${{ !cancelled() }}
         run: uvx nox -s pylint -- --output-format=github
 
   np5:

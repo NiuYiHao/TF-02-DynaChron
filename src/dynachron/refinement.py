@@ -1,18 +1,22 @@
 """Fit template groups, persist checkpoints, and verify saved coordinates."""
 
 from __future__ import annotations
+
 import hashlib
 import json
 from typing import TYPE_CHECKING
-import torch
+
 import numpy as np
+import torch
 from scipy.spatial.transform import Rotation
+
 from .cryostar import NP5Projector, fit_group
 from .matching import project, reproject
 from .utils import save_npz
 
 if TYPE_CHECKING:
     from pathlib import Path
+
     from .cryostar import RefinementSettings
     from .matching import Array
     from .trajectory import Region

@@ -52,8 +52,8 @@ python -m pytest
 git status --short
 ```
 
-`tests/test_np5_run.py` 用两帧合成影像检查候选匹配、构象优化、PDB 回投与矢量图。
-正式计算使用自己的原始影像、逐帧掩膜和候选库。
+`tests/test_np5_run.py`
+用两帧合成影像检查候选匹配、构象优化、PDB 回投与矢量图。正式计算使用自己的原始影像、逐帧掩膜和候选库。
 
 <!-- SPHINX-START -->
 
