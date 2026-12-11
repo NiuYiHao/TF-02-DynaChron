@@ -15,6 +15,13 @@ model:
   pixel_size_A: 2.7090114
   n_views: 384
   check_archive: true
+  pose_search:
+    top_k: 3
+    rotation_bound_rad: 0.5
+    shift_bound_px: 5.0
+    max_evaluations: 100
+    xtol: 0.01
+    ftol: 0.001
   refinement_seed: 1
   steps_per_template: 20
   batch_size: 32

@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.x"
+          python-version: "3.12"
 
       - uses: astral-sh/setup-uv@v9.0.0
 
@@ -41,6 +41,23 @@ jobs:
 
       - name: Run Pylint
         run: uvx nox -s pylint -- --output-format=github
+
+  np5:
+    name: NP5 end-to-end (CPU)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v9.0.0
+      - name: Test PNG to trajectory and vector figure
+        run: uvx nox -s np5
 
   checks:
     name: Check Python ${{ matrix.python-version }} on ${{ matrix.runs-on }}
@@ -85,7 +102,7 @@ jobs:
 
   pass:
     if: always()
-    needs: [lint, checks]
+    needs: [lint, checks, np5]
     runs-on: ubuntu-slim
     timeout-minutes: 2
     steps:

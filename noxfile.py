@@ -1,5 +1,3 @@
-#!/usr/bin/env -S uv run --script
-
 # /// script
 # dependencies = ["nox>=2025.2.9"]
 # ///
@@ -10,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import shutil
+import sys
 from pathlib import Path
 
 import nox
@@ -33,13 +32,39 @@ def lint(session: nox.Session) -> None:
 
 
 @nox.session
+def typing(session: nox.Session) -> None:
+    """Type-check the package and entry points with their scientific dependencies."""
+    _install_science(session)
+    session.install(
+        "mypy==2.3.0", "nox", "pytest", "types-PyYAML", "pandas-stubs", "scipy-stubs"
+    )
+    session.run("mypy", "src", "tests", "scripts", "noxfile.py")
+
+
+def _install_science(session: nox.Session) -> None:
+    if sys.platform.startswith("linux"):
+        session.install("torch", "--index-url", "https://download.pytorch.org/whl/cpu")
+    session.install("-e", ".[np5]")
+
+
+@nox.session
+def np5(session: nox.Session) -> None:
+    """Exercise all three NP5 scripts on two synthetic PNG frames on CPU."""
+    _install_science(session)
+    session.install(*nox.project.dependency_groups(PROJECT, "test"))
+    session.run("python", "-c", "import torch, scipy, pyarrow")
+    session.run("pytest", "-q", *session.posargs)
+
+
+@nox.session
 def pylint(session: nox.Session) -> None:
     """
     Run Pylint.
     """
     # This needs to be installed into the package environment, and is slower
     # than a pre-commit check
-    session.install("-e.", "pylint>=3.2")
+    _install_science(session)
+    session.install("pylint>=3.2")
     session.run("pylint", "dynachron", *session.posargs)
 
 

@@ -81,7 +81,7 @@ def read_trajectory(
     return ids, coords, keys
 
 
-def _common_view(
+def common_view(
     xyz: NDArray[Any], rrm1: NDArray[Any], rrm2: NDArray[Any]
 ) -> tuple[NDArray[Any], float]:
     origin = xyz[0, rrm1].mean(axis=0)
@@ -103,7 +103,7 @@ def _common_view(
     return points, max(1.0, 1.06 * float(np.max(np.abs(points[:, :, :2]))))
 
 
-def _edges(keys: tuple[Residue, ...]) -> NDArray[Any]:
+def backbone_edges(keys: tuple[Residue, ...]) -> NDArray[Any]:
     edges = []
     for i, ((chain, number, code), (other, nxt, insert)) in enumerate(pairwise(keys)):
         adjacent = nxt == number + 1 and insert == ""
@@ -113,7 +113,7 @@ def _edges(keys: tuple[Residue, ...]) -> NDArray[Any]:
     return np.asarray(edges, dtype=int)
 
 
-def _draw(
+def draw_backbone(
     ax: Axes,
     xyz: NDArray[Any],
     edges: NDArray[Any],
@@ -141,7 +141,7 @@ def _draw(
     ax.set_axis_off()
 
 
-def _pick(ids: NDArray[Any], options: dict[str, Any]) -> NDArray[Any]:
+def select_frames(ids: NDArray[Any], options: dict[str, Any]) -> NDArray[Any]:
     requested = options.get("frame_ids")
     if requested is not None:
         picks = np.asarray(requested)
@@ -197,9 +197,9 @@ def trajectory_figure(
         msg = "RRM1 and RRM2 must identify two separate sets of C-alpha atoms"
         raise ValueError(msg)
     domains = rrm1.astype(int) + 2 * rrm2
-    points, limit = _common_view(coords, rrm1, rrm2)
-    edges = _edges(keys)
-    picks = _pick(ids, options)
+    points, limit = common_view(coords, rrm1, rrm2)
+    edges = backbone_edges(keys)
+    picks = select_frames(ids, options)
     width = 1.435 * len(picks) + 0.045
     fig = Figure(figsize=(width, 1.88), facecolor="white")
     axes = fig.subplots(1, len(picks), squeeze=False)[0]
@@ -211,7 +211,7 @@ def trajectory_figure(
         wspace=0.035 / 1.4,
     )
     for ax, fid in zip(axes, picks, strict=True):
-        _draw(ax, points[np.searchsorted(ids, fid)], edges, domains, limit)
+        draw_backbone(ax, points[np.searchsorted(ids, fid)], edges, domains, limit)
         ax.text(
             0.5,
             -0.018,

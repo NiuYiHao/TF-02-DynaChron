@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from .utils import staged_output
+from .utils import save_npz
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,34 +29,45 @@ def _numbered_pngs(folder: Path) -> dict[int, Path]:
     return files
 
 
+def preprocess_frame(
+    pixels: NDArray[Any], region: NDArray[Any], fid: int
+) -> tuple[tuple[float, float], NDArray[Any], NDArray[Any]]:
+    """Crop at the mask centroid, suppress background and normalize the fit image."""
+    from scipy.ndimage import gaussian_filter, map_coordinates  # noqa: PLC0415 - NP5 extra
+    from .matching import CENTER, SIZE, WINDOW  # noqa: PLC0415 - NP5 extra
+
+    if pixels.ndim != 2 or pixels.shape != region.shape or region.min() == region.max():
+        msg = f"Check image dimensions and mask foreground at frame {fid}"
+        raise ValueError(msg)
+    cy, cx = np.argwhere(region).mean(axis=0)
+    y, x = np.mgrid[:SIZE, :SIZE]
+    crop = map_coordinates(
+        pixels.astype(float, copy=False),
+        [y + cy - CENTER, x + cx - CENTER],
+        order=1,
+        mode="reflect",
+    )
+    target = (gaussian_filter(-crop, 1.2) - gaussian_filter(-crop, 8)) * WINDOW
+    target -= target.mean()
+    norm = np.linalg.norm(target)
+    if norm == 0:
+        msg = f"Constant crop at frame {fid}"
+        raise ValueError(msg)
+    return (cx, cy), crop, np.asarray(target / (norm + 1e-12))
+
+
 def preprocess_images(images: Path, masks: Path) -> pd.DataFrame:
     """One row per original frame. Targets use notebook 01's 64 x 64 pixel order."""
-    from scipy.ndimage import gaussian_filter, map_coordinates  # noqa: PLC0415 - NP5 extra
-
     frames, segments = _numbered_pngs(images), _numbered_pngs(masks)
     if not frames or frames.keys() != segments.keys():
         msg = f"Images and masks need the same numeric frame IDs: {images}, {masks}"
         raise ValueError(msg)
-    y, x = np.mgrid[:64, :64]
-    window = np.exp(-(((x - 31.5) ** 2 + (y - 31.5) ** 2) ** 2) / (2 * 25**4))
     rows = []
     for fid, image_path in sorted(frames.items()):
         with Image.open(image_path) as image, Image.open(segments[fid]) as mask:
             pixels = np.asarray(image.convert("L"), dtype=float)
             region = np.asarray(mask.convert("L")) > 127
-        if pixels.shape != region.shape or region.min() == region.max():
-            msg = f"Check image dimensions and mask foreground at frame {fid}"
-            raise ValueError(msg)
-        cy, cx = np.argwhere(region).mean(axis=0)
-        crop = map_coordinates(
-            pixels, [y + cy - 31.5, x + cx - 31.5], order=1, mode="reflect"
-        )
-        target = (gaussian_filter(-crop, 1.2) - gaussian_filter(-crop, 8)) * window
-        target -= target.mean()
-        norm = np.linalg.norm(target)
-        if norm == 0:
-            msg = f"Constant crop at frame {fid}"
-            raise ValueError(msg)
+        (cx, cy), _, target = preprocess_frame(pixels, region, fid)
         rows.append(
             (
                 fid,
@@ -64,7 +75,7 @@ def preprocess_images(images: Path, masks: Path) -> pd.DataFrame:
                 segments[fid].name,
                 cx,
                 cy,
-                (target / (norm + 1e-12)).ravel(),
+                target.ravel(),
             )
         )
     return pd.DataFrame(
@@ -119,68 +130,47 @@ def frame_metrics(
 def run_reconstruction(
     table: pd.DataFrame, root: Path, cfg: dict[str, Any]
 ) -> pd.DataFrame:
-    """Run the repository's standalone notebook 02 in the current Python environment."""
-    from IPython.core import interactiveshell  # noqa: PLC0415 - NP5 extra
-    from matplotlib import pyplot as plt  # noqa: PLC0415 - only used for reconstruction
+    """Run 02 directly from a processed table, returning matched metrics and the PDB path."""
+    from .cryostar import RefinementSettings  # noqa: PLC0415 - NP5 extra
+    from .matching import read_library, validate_targets  # noqa: PLC0415 - NP5 extra
+    from .refinement import run_star  # noqa: PLC0415 - NP5 extra
+    from .trajectory import export_trajectories  # noqa: PLC0415 - NP5 extra
+    from .workflow import match_settings, matching_stage  # noqa: PLC0415 - NP5 extra
 
-    table = table.sort_values("frame_id")
     ids = table["frame_id"].to_numpy()
-    if (
-        ids.dtype.kind not in "iu"
-        or len(ids) == 0
-        or ids[0] != 0
-        or not table["frame_id"].is_unique
-    ):
-        msg = "NP5 requires unique nonnegative original frame IDs including 0"
+    flat = np.stack(table["target"].to_numpy())
+    if flat.shape != (len(ids), 4096):
+        msg = "Each NP5 target must contain 4096 row-major pixel values"
         raise ValueError(msg)
-    targets = np.stack(table["target"].to_numpy()).astype(np.float64, copy=False)
-    if targets.shape != (len(ids), 4096) or not np.isfinite(targets).all():
-        msg = "Each NP5 target must contain 4096 finite row-major pixel values"
-        raise ValueError(msg)
-    targets = np.ascontiguousarray(targets.reshape(-1, 64, 64))
+    ids, targets = validate_targets(ids, flat.reshape(-1, 64, 64))
     library = (root / cfg["paths"]["candidate_library"]).resolve(strict=True)
     results = (root / cfg["paths"]["results_dir"]).resolve()
-    notebook = root / "notebooks" / "02_run_analysis.ipynb"
     model = cfg["model"]
-    options = {
-        "seed": int(cfg["project"]["seed"]),
-        "n_views": int(model["n_views"]),
-        "pixel_a": float(model["pixel_size_A"]),
-        "check_archive": model["check_archive"],
-        "star_seed": int(model["refinement_seed"]),
-        "star_steps": int(model["steps_per_template"]),
-        "star_batch": int(model["batch_size"]),
-        "star_lr": float(model["learning_rate"]),
-    }
-    if (
-        not isinstance(options["check_archive"], bool)
-        or options["n_views"] < 1
-        or options["star_steps"] < 1
-        or options["star_batch"] < 1
-        or not np.isfinite([options["pixel_a"], options["star_lr"]]).all()
-        or options["pixel_a"] <= 0
-        or options["star_lr"] <= 0
-    ):
-        msg = "Check the NP5 sampling, calibration and refinement settings"
-        raise ValueError(msg)
-    digest = hashlib.sha256(json.dumps(options, sort_keys=True).encode())
+    pose = match_settings(cfg)
+    refinement = RefinementSettings(
+        model["steps_per_template"],
+        model["batch_size"],
+        model["learning_rate"],
+        model["refinement_seed"],
+    )
+    chain, lo, hi = cfg["figure"]["rrm1"]
+    options = (cfg["project"]["seed"], model, (chain, lo, hi))
+    digest = hashlib.sha256(b"NP5-reconstruction-v2")
+    digest.update(json.dumps(options, sort_keys=True).encode())
     for source in (
         ids.astype("<i8").tobytes(),
         targets.tobytes(),
         library.read_bytes(),
-        notebook.read_bytes(),
     ):
         digest.update(source)
-    run_dir = results / "reconstruction" / digest.hexdigest()[:16]
-    with staged_output(run_dir / "np5.npz") as tmp:
-        np.savez_compressed(tmp, frame_ids=ids, targets=targets)
-    options.update(data_dir=str(run_dir), library=str(library), output_dir=str(run_dir))
-    plt.switch_backend("Agg")
-    shell = interactiveshell.InteractiveShell(user_ns={"DYNACHRON_OPTIONS": options})
-    shell.safe_execfile_ipy(str(notebook), raise_exceptions=True)
-    return frame_metrics(
-        ids,
-        shell.user_ns["refined_path"],
-        shell.user_ns["trajectory_paths"]["CryoSTAR"],
-        results,
+    out = results / "reconstruction" / digest.hexdigest()[:16]
+    save_npz(out / "np5.npz", frame_ids=ids, targets=targets)
+    models, residues = read_library(library)
+    starts = matching_stage(ids, targets, models, library, out, pose)
+    refined = run_star(
+        targets, starts, models, residues, library, out, pose.pixel_a, refinement
     )
+    paths = export_trajectories(
+        {"CryoSTAR": refined}, ids, targets, out / "trajectories", (chain, lo, hi)
+    )
+    return frame_metrics(ids, refined, paths["CryoSTAR"], results)

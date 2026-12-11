@@ -11,7 +11,7 @@ authors = [
 description = "A great package."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "LICENSE-CryoSTAR"]
 requires-python = ">=3.10"
 classifiers = [
   "Development Status :: 1 - Planning",
@@ -50,8 +50,6 @@ np5 = [
   "scipy>=1.10",
   "pillow>=9",
   "torch>=2",
-  "ipython>=8",
-  "nbformat>=5",
 ]
 
 
@@ -126,6 +124,8 @@ disallow_incomplete_defs = true
 show-fixes = true
 
 [tool.ruff.lint]
+# Chinese punctuation, C-alpha and the mathematical minus sign in figure labels.
+allowed-confusables = ["，", "：", "α", "−"]
 extend-select = [
   "ARG",    # flake8-unused-arguments
   "B",      # flake8-bugbear

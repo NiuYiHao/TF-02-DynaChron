@@ -44,20 +44,21 @@ repos:
       - id: ruff-format
         types_or: [python, pyi, jupyter, markdown, pyproject]
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: "v2.3.0"
+  - repo: local
     hooks:
       - id: mypy
-        files: src|tests|noxfile.py
-        args: []
-        additional_dependencies:
-          - nox
-          - pytest
+        name: mypy with project dependencies
+        language: system
+        entry: uvx nox -s typing
+        files: ^(src|tests|scripts)/|^noxfile\.py$|^pyproject\.toml$
+        pass_filenames: false
 
   - repo: https://github.com/codespell-project/codespell
     rev: "v2.4.3"
     hooks:
       - id: codespell
+        # Jupyter attachment payloads encode binary PNG data.
+        args: ["--ignore-regex", "[A-Za-z0-9+/]{80,}={0,2}"]
         additional_dependencies:
           - tomli; python_version<'3.11'
 

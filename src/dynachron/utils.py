@@ -51,3 +51,9 @@ def load_config(config_path: str | Path = "configs/default.yaml") -> dict[str, A
         path = get_project_root() / path
     with path.open(encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
+
+
+def save_npz(path: Path, **arrays: Any) -> None:
+    """Publish a complete NPZ atomically on the same filesystem."""
+    with staged_output(path) as tmp:
+        np.savez_compressed(tmp, **arrays)
