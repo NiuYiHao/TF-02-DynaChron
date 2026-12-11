@@ -1,7 +1,7 @@
 # configs/default.yaml
 project:
   seed: 42
-  mode: "demo"  # 切换 "demo" 或 "full"，方便审稿人一键测试
+  mode: "demo" # 切换 "demo" 或 "full"，方便审稿人一键测试
 
 paths:
   demo_data: "data/demo/sample_input.csv"
