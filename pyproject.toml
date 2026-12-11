@@ -43,11 +43,23 @@ Homepage = "https://github.com/Yihao-Niu/DynaChron"
 Discussions = "https://github.com/Yihao-Niu/DynaChron/discussions"
 Changelog = "https://github.com/Yihao-Niu/DynaChron/releases"
 
+[project.optional-dependencies]
+pipeline = ["pyarrow>=14"]
+np5 = [
+  "pyarrow>=14",
+  "scipy>=1.10",
+  "pillow>=9",
+  "torch>=2",
+  "ipython>=8",
+  "nbformat>=5",
+]
+
 
 [dependency-groups]
 test = [
   "pytest >=9",
   "pytest-cov >=7",
+  "pyarrow>=14; implementation_name == 'cpython'",
 ]
 dev = [
   { include-group = "test" },

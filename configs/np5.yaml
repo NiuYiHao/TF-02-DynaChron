@@ -1,0 +1,27 @@
+project:
+  mode: np5
+  seed: 43
+
+paths:
+  image_dir: data/raw/np5/images
+  mask_dir: data/raw/np5/masks
+  candidate_library: data/raw/np5/md_ca_library.pdb
+  processed_dir: data/processed
+  results_dir: results
+  figures_dir: results/figures
+
+model:
+  # NP5 archive settings. The PNG pixel calibration is provisional.
+  pixel_size_A: 2.7090114
+  n_views: 384
+  check_archive: true
+  refinement_seed: 1
+  steps_per_template: 20
+  batch_size: 32
+  learning_rate: 0.0001
+
+figure:
+  rrm1: [X, 104, 176]
+  rrm2: [X, 192, 262]
+  n_show: 5
+  frame_ids: null
