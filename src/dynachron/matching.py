@@ -163,9 +163,8 @@ def reproject(
 
 def sampled_views(count: int, seed: int) -> Array:
     """Archive sampling: normalized Gaussian quaternions from the MT19937 stream."""
-    generator = np.random.RandomState(seed)
-    quaternions = generator.normal(size=(count, 4))
-    return np.asarray(Rotation.from_quat(quaternions).as_matrix())
+    # SciPy uses the archive's legacy seeding convention for a positional integer.
+    return np.asarray(Rotation.random(count, seed).as_matrix())
 
 
 def make_bank(models: Array, views: Array, pixel_a: float) -> Array:

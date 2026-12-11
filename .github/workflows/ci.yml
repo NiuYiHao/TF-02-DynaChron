@@ -41,11 +41,14 @@ jobs:
 
       - name: Run Pylint
         if: ${{ !cancelled() }}
-        run: uvx nox -s pylint -- --output-format="github,text:$RUNNER_TEMP/pylint.txt"
+        run:
+          uvx nox -s pylint --
+          --output-format="github,text:$RUNNER_TEMP/pylint.txt"
 
       - name: Show Pylint findings
         if: failure()
-        run: test ! -f "$RUNNER_TEMP/pylint.txt" || cat "$RUNNER_TEMP/pylint.txt"
+        run:
+          test ! -f "$RUNNER_TEMP/pylint.txt" || cat "$RUNNER_TEMP/pylint.txt"
 
   np5:
     name: NP5 end-to-end (CPU)
