@@ -34,6 +34,8 @@ def preprocess_frame(
     pixels: NDArray[Any], region: NDArray[Any], fid: int
 ) -> tuple[tuple[float, float], NDArray[Any], NDArray[Any]]:
     """Crop at the mask centroid, suppress background and normalize the fit image."""
+    # Load the optional NP5 dependencies only when processing images.
+    # pylint: disable=import-outside-toplevel
     from scipy.ndimage import (  # noqa: PLC0415 - NP5 extra
         gaussian_filter,
         map_coordinates,
@@ -136,6 +138,8 @@ def run_reconstruction(
     table: pd.DataFrame, root: Path, cfg: dict[str, Any]
 ) -> pd.DataFrame:
     """Run 02 directly from a processed table, returning matched metrics and the PDB path."""
+    # The table demo runs without the NP5 scientific stack.
+    # pylint: disable=import-outside-toplevel
     from .cryostar import RefinementSettings  # noqa: PLC0415 - NP5 extra
     from .matching import read_library, validate_targets  # noqa: PLC0415 - NP5 extra
     from .refinement import run_star  # noqa: PLC0415 - NP5 extra
@@ -143,7 +147,7 @@ def run_reconstruction(
     from .workflow import match_settings, matching_stage  # noqa: PLC0415 - NP5 extra
 
     ids = table["frame_id"].to_numpy()
-    flat = np.stack(table["target"].to_numpy())
+    flat = np.stack(table["target"].tolist())
     if flat.shape != (len(ids), 4096):
         msg = "Each NP5 target must contain 4096 row-major pixel values"
         raise ValueError(msg)

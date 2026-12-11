@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class RefinementSettings:
+    """Fixed-pose optimization parameters shared by every template group."""
+
     steps: int
     batch: int
     lr: float
@@ -105,9 +107,8 @@ class NP5Projector(nn.Module):
             self.near @ raster @ self.near.T - self.far @ raster @ self.far.T
         ) * self.window
         centered = filtered - filtered.mean(dim=(1, 2), keepdim=True)
-        return centered / (
-            torch.linalg.vector_norm(centered, dim=(1, 2), keepdim=True) + 1e-12
-        )
+        norm = torch.linalg.vector_norm(centered, dim=(1, 2), keepdim=True)
+        return cast("Tensor", centered / (norm + 1e-12))
 
 
 def geometry_terms(
@@ -138,7 +139,10 @@ def geometry_loss(xyz: Tensor, edges: tuple[Tensor, ...]) -> Tensor:
     bond, d_bond, near, d_near, clash = edges
 
     def dists(pair: Tensor) -> Tensor:
-        return torch.linalg.vector_norm(xyz[:, pair[0]] - xyz[:, pair[1]], dim=-1)
+        return cast(
+            "Tensor",
+            torch.linalg.vector_norm(xyz[:, pair[0]] - xyz[:, pair[1]], dim=-1),
+        )
 
     loss = xyz.new_zeros(())
     if bond.shape[1]:
@@ -220,7 +224,7 @@ def fit_group(
             msg = f"Nonfinite training loss at update {step + 1}"
             raise FloatingPointError(msg)
         optimizer.zero_grad(set_to_none=True)
-        loss.backward()
+        torch.autograd.backward(loss)
         if step == 0:
             grad = vae.output.weight.grad
             if grad is None or not torch.isfinite(grad).all().item():

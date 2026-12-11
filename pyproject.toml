@@ -38,10 +38,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Yihao-Niu/DynaChron"
-"Bug Tracker" = "https://github.com/Yihao-Niu/DynaChron/issues"
-Discussions = "https://github.com/Yihao-Niu/DynaChron/discussions"
-Changelog = "https://github.com/Yihao-Niu/DynaChron/releases"
+Homepage = "https://github.com/NiuYiHao/TF-02-DynaChron"
+"Bug Tracker" = "https://github.com/NiuYiHao/TF-02-DynaChron/issues"
+Discussions = "https://github.com/NiuYiHao/TF-02-DynaChron/discussions"
+Changelog = "https://github.com/NiuYiHao/TF-02-DynaChron/releases"
 
 [project.optional-dependencies]
 pipeline = ["pyarrow>=14"]
@@ -50,6 +50,8 @@ np5 = [
   "scipy>=1.10",
   "pillow>=9",
   "torch>=2",
+  "ipython>=8",
+  "nbformat>=5",
 ]
 
 

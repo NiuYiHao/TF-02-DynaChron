@@ -16,10 +16,22 @@ from dynachron.trajectory_figure import read_trajectory
 from dynachron.utils import get_project_root, load_config
 
 
+def test_archived_orientation_seed():
+    pytest.importorskip("scipy")
+    from dynachron.matching import sampled_views  # noqa: PLC0415 - optional SciPy
+
+    expected = [
+        [-0.4664778033054724, -0.6605794616303768, 0.5882458957743968],
+        [-0.04750342873593649, 0.6827850008080607, 0.729073430410042],
+        [-0.8832564085709376, 0.31215287527693547, -0.3498838366868513],
+    ]
+    np.testing.assert_allclose(sampled_views(384, 43)[0], expected, atol=1e-12, rtol=0)
+
+
 def test_known_camera_roundtrip(tmp_path):
     pytest.importorskip("scipy")
-    project = pytest.importorskip("dynachron.matching").project
-    trajectory = pytest.importorskip("dynachron.trajectory")
+    from dynachron import trajectory  # noqa: PLC0415 - optional SciPy
+    from dynachron.matching import project  # noqa: PLC0415 - optional SciPy
 
     ids = np.array([0, 17])
     ref = np.array([[-3.0, 1, 0], [2, 1, 0], [0, -3, 2], [5, 1, 1], [7, 2, 0]])
@@ -133,11 +145,13 @@ def test_np5_scripts_from_png_to_trajectory_figure(tmp_path):
         )
     parquet = pd.read_parquet(Path(paths["processed_dir"]) / "clean_data.parquet")
     assert parquet["frame_id"].tolist() == [0, 7]
-    assert len(parquet.loc[0, "target"]) == 64 * 64
+    assert np.asarray(parquet.loc[0, "target"]).shape == (64 * 64,)
     results = Path(paths["results_dir"])
     metrics = pd.read_csv(results / "main_metrics.csv")
     assert metrics["frame_id"].tolist() == [0, 7]
-    pdb = results / metrics.loc[0, "trajectory_pdb"]
+    relative = metrics.loc[0, "trajectory_pdb"]
+    assert isinstance(relative, str)
+    pdb = results / relative
     ids, coords, _ = read_trajectory(pdb)
     assert ids.tolist() == [0, 7]
     assert coords.shape == (2, 414, 3)

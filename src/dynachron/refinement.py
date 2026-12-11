@@ -11,7 +11,7 @@ import torch
 from scipy.spatial.transform import Rotation
 
 from .cryostar import NP5Projector, fit_group
-from .matching import project, reproject
+from .matching import project, reproject, sampled_views
 from .utils import save_npz
 
 if TYPE_CHECKING:
@@ -81,7 +81,7 @@ def run_star(
         if group_path.is_file():
             with np.load(group_path, allow_pickle=False) as saved:
                 np.testing.assert_array_equal(saved["frame_ids"], ids[rows])
-                if str(saved["run_key"].item()) != run_key:
+                if str(np.asarray(saved["run_key"]).item()) != run_key:
                     msg = f"请核对已有分组文件 {group_path.name}"
                     raise ValueError(msg)
                 xyz, before, after = (
@@ -174,10 +174,7 @@ def rigid_control(
     axis = np.array([0.37, 0.61, 0.70])
     axis /= np.linalg.norm(axis)
     angles = ids[:, None] * np.deg2rad(2.4) * axis
-    rotations = (
-        Rotation.from_rotvec(angles).as_matrix()
-        @ Rotation.random(random_state=731).as_matrix()
-    )
+    rotations = Rotation.from_rotvec(angles).as_matrix() @ sampled_views(1, 731)[0]
     images = np.stack([project(ref @ r.T, pixel_a) for r in rotations])
     control = {
         "frame_ids": ids,
@@ -200,9 +197,9 @@ def rigid_control(
     )
     with np.load(path, allow_pickle=False) as result:
         numbers, chains, coords = (
-            result["residue_ids"],
-            result["chain_ids"],
-            result["coords_A"],
+            np.asarray(result["residue_ids"]),
+            np.asarray(result["chain_ids"]),
+            np.asarray(result["coords_A"]),
         )
     rrm1 = (chains == region1[0]) & (numbers >= region1[1]) & (numbers <= region1[2])
     rrm2 = (chains == region2[0]) & (numbers >= region2[1]) & (numbers <= region2[2])

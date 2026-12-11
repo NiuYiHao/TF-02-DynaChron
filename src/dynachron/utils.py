@@ -35,6 +35,7 @@ def seed_everything(seed: int = 42) -> None:
     os.environ["PYTHONHASHSEED"] = str(seed)
     np.random.seed(seed)  # noqa: NPY002 - retained for callers of the global RNG
     try:
+        # pylint: disable-next=import-outside-toplevel
         import torch  # noqa: PLC0415 - optional reconstruction dependency
 
         torch.manual_seed(seed)
@@ -50,7 +51,11 @@ def load_config(config_path: str | Path = "configs/default.yaml") -> dict[str, A
     if not path.is_absolute():
         path = get_project_root() / path
     with path.open(encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+        cfg = yaml.safe_load(f) or {}
+    if not isinstance(cfg, dict) or any(not isinstance(key, str) for key in cfg):
+        msg = f"Expected named configuration sections in {path}"
+        raise ValueError(msg)
+    return cfg
 
 
 def save_npz(path: Path, **arrays: Any) -> None:

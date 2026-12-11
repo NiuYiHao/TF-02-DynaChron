@@ -40,8 +40,12 @@ def main() -> None:
     results = root / cfg["paths"]["results_dir"]
     metrics = pd.read_csv(results / "main_metrics.csv", dtype={"sample_id": "string"})
     out_path = root / cfg["paths"]["figures_dir"] / "Fig1.pdf"
-    style = {"font.family": "DejaVu Sans", "font.size": 8, "pdf.fonttype": 42}
-    with staged_output(out_path) as tmp, mpl.rc_context(style):
+    with (
+        staged_output(out_path) as tmp,
+        mpl.rc_context(
+            {"font.family": "DejaVu Sans", "font.size": 8, "pdf.fonttype": 42}
+        ),
+    ):
         if cfg["project"]["mode"] == "np5":
             fig = trajectory_figure(metrics, results, cfg["figure"])
         else:

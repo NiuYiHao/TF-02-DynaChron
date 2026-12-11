@@ -43,9 +43,12 @@ def frame_zero_figure(
     target: Array, models: Array, fits: list[Fit], pixel_a: float
 ) -> Figure:
     panels = [target] + [
-        reproject(models[f.index], f.rotation, f.shift_xy_px, pixel_a) for f in fits[:2]
+        reproject(models[f.candidate_index], f.rotation, f.shift_xy_px, pixel_a)
+        for f in fits[:2]
     ]
-    titles = ["Frame 0"] + [f"MD {MD_IDS[f.index]} · CC {f.cc:.4f}" for f in fits[:2]]
+    titles = ["Frame 0"] + [
+        f"MD {MD_IDS[f.candidate_index]} · CC {f.cc:.4f}" for f in fits[:2]
+    ]
     figure = Figure(figsize=(6.6, 2.3), layout="constrained")
     for ax, panel, title in zip(figure.subplots(1, 3), panels, titles, strict=True):
         ax.imshow(
@@ -79,7 +82,7 @@ def matching_stage(
         with np.load(path, allow_pickle=False) as archive:
             use_saved = (
                 "match_settings" in archive
-                and str(archive["match_settings"].item()) == settings_text
+                and str(np.asarray(archive["match_settings"]).item()) == settings_text
             )
             # Legacy archives used the published NP5 pose settings.
             if "match_settings" not in archive:

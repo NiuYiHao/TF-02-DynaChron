@@ -41,7 +41,7 @@ jobs:
 
       - name: Run Pylint
         if: ${{ !cancelled() }}
-        run: uvx nox -s pylint -- --output-format=github
+        run: uvx nox -s pylint -- --output-format=github,text
 
   np5:
     name: NP5 end-to-end (CPU)

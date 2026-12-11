@@ -26,6 +26,8 @@ WINDOW = np.exp(-(((_x - CENTER) ** 2 + (_y - CENTER) ** 2) ** 2) / (2 * 25**4))
 
 @dataclass(frozen=True)
 class MatchSettings:
+    """Physical calibration and pose search settings for one library."""
+
     pixel_a: float
     n_views: int
     seed: int
@@ -59,7 +61,9 @@ class MatchSettings:
 
 
 class Fit(NamedTuple):
-    index: int
+    """One candidate and its optimized camera pose."""
+
+    candidate_index: int
     rotation: Array
     shift_xy_px: Array
     cc: float
@@ -157,6 +161,13 @@ def reproject(
     return project(camera, pixel_a)
 
 
+def sampled_views(count: int, seed: int) -> Array:
+    """Archive sampling: normalized Gaussian quaternions from the MT19937 stream."""
+    generator = np.random.RandomState(seed)
+    quaternions = generator.normal(size=(count, 4))
+    return np.asarray(Rotation.from_quat(quaternions).as_matrix())
+
+
 def make_bank(models: Array, views: Array, pixel_a: float) -> Array:
     bank = np.empty((len(models), len(views), SIZE * SIZE), dtype=np.float32)
     for i, model in enumerate(models):
@@ -212,7 +223,7 @@ def match_frames(
     if config.check_archive and not np.array_equal(ids, np.arange(150)):
         msg = "The NP5 archive uses original frames 0 through 149"
         raise ValueError(msg)
-    views = Rotation.random(config.n_views, random_state=config.seed).as_matrix()
+    views = sampled_views(config.n_views, config.seed)
     bank = make_bank(models, views, config.pixel_a)
 
     def fit_batch(batch: Array) -> list[list[Fit]]:
@@ -228,14 +239,16 @@ def match_frames(
 
     first = fit_batch(images[:1])[0]
     if config.check_archive:
-        np.testing.assert_array_equal([MD_IDS[f.index] for f in first[:2]], [208, 48])
+        np.testing.assert_array_equal(
+            [MD_IDS[f.candidate_index] for f in first[:2]], [208, 48]
+        )
         np.testing.assert_allclose(
             [f.cc for f in first[:2]], [0.50767362, 0.50333733], atol=0.001, rtol=0
         )
     winners = [first[0]] + (
         [r[0] for r in fit_batch(images[1:])] if len(images) > 1 else []
     )
-    indices = np.asarray([f.index for f in winners])
+    indices = np.asarray([f.candidate_index for f in winners])
     return {
         "frame_ids": ids,
         "candidate_ids": MD_IDS[indices],
@@ -250,7 +263,7 @@ def read_starts(
     path: Path, ids: Array, targets: Array, library: Path, pixel_a: float
 ) -> dict[str, Array]:
     with np.load(path, allow_pickle=False) as data:
-        raw_ids = data["frame_ids"]
+        raw_ids = np.asarray(data["frame_ids"])
         if (
             raw_ids.ndim != 1
             or raw_ids.dtype.kind not in "iu"
@@ -261,13 +274,13 @@ def read_starts(
         order = np.argsort(raw_ids)
         np.testing.assert_array_equal(raw_ids[order], ids)
         if (
-            str(data["library_sha256"].item())
+            str(np.asarray(data["library_sha256"]).item())
             != hashlib.sha256(library.read_bytes()).hexdigest()
         ):
             msg = "Candidate library checksum differs from the pose archive"
             raise ValueError(msg)
         if "targets_sha256" in data and str(
-            data["targets_sha256"].item()
+            np.asarray(data["targets_sha256"]).item()
         ) != target_digest(targets):
             msg = "Normalized targets differ from the pose archive"
             raise ValueError(msg)

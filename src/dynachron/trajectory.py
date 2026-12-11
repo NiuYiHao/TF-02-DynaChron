@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,6 +22,8 @@ CameraModel = tuple[int, tuple[Residue, ...], Array, Array, Array, float]
 
 
 class RefinedTrack(NamedTuple):
+    """Coordinates, residue identities and camera transforms from an optimization."""
+
     coords: Array
     reference: Array
     residues: tuple[Residue, ...]
@@ -28,6 +31,43 @@ class RefinedTrack(NamedTuple):
     shifts: Array
     scores: Array
     pixel_a: float
+
+
+def refined_sources(
+    choices: dict[str, str | Path | None],
+    data_dir: Path,
+    output_dir: Path,
+    current: Path | None = None,
+) -> dict[str, Path]:
+    """Resolve each method independently and require an explicit choice for competing runs."""
+    sources: dict[str, Path] = {}
+    for method, choice in choices.items():
+        if method not in ("CryoSTAR", "CryoDyna"):
+            msg = f"Unknown refinement method {method}"
+            raise ValueError(msg)
+        if choice is None:
+            continue
+        if choice != "auto":
+            sources[method] = Path(choice).expanduser().resolve(strict=True)
+            continue
+        if method == "CryoSTAR" and current is not None:
+            sources[method] = current.resolve(strict=True)
+            continue
+        stem = method.lower()
+        filename = f"{stem}_refined.npz"
+        method_dir = output_dir / stem
+        candidates = [
+            data_dir / filename,
+            method_dir / filename,
+            *method_dir.glob(f"NP5_*/{filename}"),
+        ]
+        found = sorted({p.resolve() for p in candidates if p.is_file()})
+        if len(found) > 1:
+            msg = f"Select one {method} refinement explicitly: {found}"
+            raise ValueError(msg)
+        if found:
+            sources[method] = found[0]
+    return sources
 
 
 def load_refined(source: Path, method: str, frame_ids: Array) -> RefinedTrack:
@@ -49,7 +89,7 @@ def load_refined(source: Path, method: str, frame_ids: Array) -> RefinedTrack:
         if missing:
             msg = f"{source.name} 需要字段 {', '.join(missing)}"
             raise ValueError(msg)
-        source_ids = data["frame_ids"]
+        source_ids = np.asarray(data["frame_ids"])
         if source_ids.ndim != 1 or source_ids.dtype.kind not in "iu":
             msg = "frame_ids 应为一维整数数组。"
             raise ValueError(msg)
@@ -60,7 +100,7 @@ def load_refined(source: Path, method: str, frame_ids: Array) -> RefinedTrack:
             err_msg="优化结果与 np5.npz 的原始帧号需一一对应",
         )
         if "settings" in data:
-            metadata = json.loads(data["settings"].item())
+            metadata = json.loads(np.asarray(data["settings"]).item())
             label = str(metadata.get("method", method)).lower()
             if (
                 method.lower() not in label
@@ -69,9 +109,9 @@ def load_refined(source: Path, method: str, frame_ids: Array) -> RefinedTrack:
                 msg = f"请核对 {method} 的方法名和实验数据标识：{metadata}"
                 raise ValueError(msg)
 
-        numbers = data["residue_ids"]
+        numbers = np.asarray(data["residue_ids"])
         chains, codes, names = [
-            np.char.strip(data[k].astype(str))
+            np.char.strip(np.asarray(data[k], dtype=str))
             for k in ("chain_ids", "insertion_codes", "residue_names")
         ]
         if (
@@ -222,18 +262,19 @@ def read_camera_models(path: Path) -> tuple[dict[str, str], list[CameraModel]]:
     models: list[CameraModel] = []
     atoms: list[Residue] = []
     xyz: list[list[float]] = []
-    meta: dict[str, str] | None = None
+    meta: dict[str, str] = {}
+    active = False
     ended = False
     with path.open(encoding="ascii") as file:
         for line in file:
             if line.startswith("MODEL "):
-                if meta is not None or int(line[10:14]) != len(models) + 1:
+                if active or int(line[10:14]) != len(models) + 1:
                     msg = "请核对 PDB 的 MODEL 顺序。"
                     raise ValueError(msg)
-                meta, atoms, xyz = {}, [], []
+                meta, atoms, xyz, active = {}, [], [], True
             elif line.startswith("REMARK 950 "):
                 key, _, value = line[11:].strip().partition(" ")
-                info = header if meta is None else meta
+                info = header if not active else meta
                 if key in (
                     "METHOD",
                     "PIXEL_A",
@@ -250,7 +291,7 @@ def read_camera_models(path: Path) -> tuple[dict[str, str], list[CameraModel]]:
                         raise ValueError(msg)
                     info[key] = value
             elif line.startswith("ATOM  "):
-                if meta is None or line[12:16].strip() != "CA":
+                if not active or line[12:16].strip() != "CA":
                     msg = "请核对 MODEL 内的 Cα 记录。"
                     raise ValueError(msg)
                 atoms.append(
@@ -263,7 +304,7 @@ def read_camera_models(path: Path) -> tuple[dict[str, str], list[CameraModel]]:
                 )
                 xyz.append([float(line[k : k + 8]) for k in (30, 38, 46)])
             elif line.startswith("ENDMDL"):
-                if meta is None or not atoms:
+                if not active or not atoms:
                     msg = "空的 PDB 模型。"
                     raise ValueError(msg)
 
@@ -285,13 +326,13 @@ def read_camera_models(path: Path) -> tuple[dict[str, str], list[CameraModel]]:
                         float(meta["CC_AFTER"]),
                     )
                 )
-                meta = None
+                active = False
             elif line.rstrip() == "END":
                 ended = True
                 break
     if (
         not ended
-        or meta is not None
+        or active
         or not models
         or header.get("PROJECTOR") != "NP5_BILINEAR_DOG_V1"
     ):
@@ -414,7 +455,7 @@ def export_method(
             min(images.min(), projections.min()),
             max(images.max(), projections.max()),
         )
-        diff_limit = max(np.max(np.abs(images - projections)), np.finfo(float).eps)
+        diff_limit = max(np.max(np.abs(images - projections)), sys.float_info.epsilon)
         plots = stage / "projections"
         plots.mkdir()
         for i, fid in enumerate(frame_ids):

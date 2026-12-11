@@ -28,30 +28,31 @@ def read_trajectory(
     """Return original frame IDs, C-alpha coordinates in Å and consistent residue identities."""
     frames: dict[int, list[list[float]]] = {}
     reference_names: dict[Residue, str] | None = None
-    atoms: dict[Residue, tuple[str, list[float]]] | None = None
+    atoms: dict[Residue, tuple[str, list[float]]] = {}
+    active = False
     frame_id: int | None = None
     keys: tuple[Residue, ...] = ()
     with path.open(encoding="ascii") as source:
         for line in source:
             record = line[:6].strip()
             if record == "MODEL":
-                if atoms is not None:
+                if active:
                     msg = "Missing ENDMDL before the next MODEL"
                     raise ValueError(msg)
-                atoms, frame_id = {}, None
+                atoms, frame_id, active = {}, None, True
             elif record == "REMARK" and line.split()[:3] == [
                 "REMARK",
                 "950",
                 "FRAME_ID",
             ]:
                 fields = line.split()
-                if atoms is None or frame_id is not None or len(fields) != 4:
+                if not active or frame_id is not None or len(fields) != 4:
                     msg = "Each MODEL must contain one REMARK 950 FRAME_ID"
                     raise ValueError(msg)
                 frame_id = int(fields[3])
             elif record == "ATOM" and line[12:16].strip() == "CA" and line[16] in " A":
                 key = (line[21].strip(), int(line[22:26]), line[26].strip())
-                if atoms is None or key in atoms:
+                if not active or key in atoms:
                     msg = f"Unexpected or duplicate C-alpha residue {key} in MODEL"
                     raise ValueError(msg)
                 atoms[key] = (
@@ -59,7 +60,7 @@ def read_trajectory(
                     [float(line[k : k + 8]) for k in (30, 38, 46)],
                 )
             elif record == "ENDMDL":
-                if not atoms or frame_id is None or frame_id in frames:
+                if not active or not atoms or frame_id is None or frame_id in frames:
                     msg = "Expected C-alpha coordinates and a unique FRAME_ID in each MODEL"
                     raise ValueError(msg)
                 names = {key: atom[0] for key, atom in atoms.items()}
@@ -69,8 +70,8 @@ def read_trajectory(
                     msg = f"Residue identities changed at frame {frame_id}"
                     raise ValueError(msg)
                 frames[frame_id] = [atoms[key][1] for key in keys]
-                atoms = None
-    if not frames or atoms is not None:
+                active = False
+    if not frames or active:
         msg = "Expected a complete multi-model trajectory"
         raise ValueError(msg)
     ids = np.asarray(sorted(frames), dtype=int)
@@ -131,7 +132,7 @@ def draw_backbone(
     segments = np.stack([start[:, :2], end[:, :2]], axis=1)
     ax.add_collection(
         LineCollection(
-            segments[order],
+            list(segments[order]),
             colors=PALETTE[groups[order]],
             linewidths=widths[order],
             capstyle="round",
@@ -158,11 +159,11 @@ def select_frames(ids: NDArray[Any], options: dict[str, Any]) -> NDArray[Any]:
             raise ValueError(msg)
         return np.sort(picks)
     count = options.get("n_show", 5)
-    if type(count) is not int or count < 1:
+    if not isinstance(count, int) or isinstance(count, bool) or count < 1:
         msg = "figure.n_show must be a positive integer"
         raise ValueError(msg)
     positions = np.linspace(0, len(ids) - 1, min(count, len(ids)))
-    return ids[np.floor(positions + 0.5).astype(int)]
+    return np.asarray(ids[np.floor(positions + 0.5).astype(int)])
 
 
 def trajectory_figure(
@@ -186,13 +187,12 @@ def trajectory_figure(
     if csv_ids.dtype.kind not in "iu" or not np.array_equal(np.sort(csv_ids), ids):
         msg = "Original frame IDs in main_metrics.csv and the PDB must match one to one"
         raise ValueError(msg)
-    masks = []
-    for name in ("rrm1", "rrm2"):
+
+    def domain_mask(name: str) -> NDArray[Any]:
         chain, lo, hi = options[name]
-        masks.append(
-            np.array([c == chain and lo <= number <= hi for c, number, _ in keys])
-        )
-    rrm1, rrm2 = masks
+        return np.asarray([c == chain and lo <= number <= hi for c, number, _ in keys])
+
+    rrm1, rrm2 = domain_mask("rrm1"), domain_mask("rrm2")
     if not rrm1.any() or not rrm2.any() or np.any(rrm1 & rrm2):
         msg = "RRM1 and RRM2 must identify two separate sets of C-alpha atoms"
         raise ValueError(msg)
