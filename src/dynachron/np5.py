@@ -78,36 +78,25 @@ def frame_metrics(
 ) -> pd.DataFrame:
     """Join the actual refinement and PDB readback by original frame ID."""
     with np.load(refined, allow_pickle=False) as data:
-        fit = (
-            pd.DataFrame(
-                {
-                    name: data[field]
-                    for name, field in {
-                        "frame_id": "frame_ids",
-                        "candidate_md_frame": "candidate_ids",
-                        "candidate_pdb_model": "pdb_model_ids",
-                        "cc_before": "cc_before",
-                        "cc_after": "cc_after",
-                    }.items()
-                }
-            )
-            .set_index("frame_id", verify_integrity=True)
-            .sort_index()
-        )
+        fit = pd.DataFrame(
+            {
+                "candidate_md_frame": data["candidate_ids"],
+                "candidate_pdb_model": data["pdb_model_ids"],
+                "cc_before": data["cc_before"],
+                "cc_after": data["cc_after"],
+            },
+            index=pd.Index(data["frame_ids"], name="frame_id"),
+        ).sort_index()
     with np.load(
         trajectory.parent / "projection_check.npz", allow_pickle=False
     ) as data:
-        check = (
-            pd.DataFrame(
-                {
-                    "frame_id": data["frame_ids"],
-                    "cc_optimized": data["cc_optimized"],
-                    "cc_from_pdb": data["cc_from_pdb"],
-                }
-            )
-            .set_index("frame_id", verify_integrity=True)
-            .sort_index()
-        )
+        check = pd.DataFrame(
+            {"cc_optimized": data["cc_optimized"], "cc_from_pdb": data["cc_from_pdb"]},
+            index=pd.Index(data["frame_ids"], name="frame_id"),
+        ).sort_index()
+    if not fit.index.is_unique or not check.index.is_unique:
+        msg = "Each original frame ID must be unique in refinement and PDB readback"
+        raise ValueError(msg)
     np.testing.assert_array_equal(fit.index.to_numpy(), ids)
     np.testing.assert_array_equal(check.index.to_numpy(), ids)
     if (
@@ -131,7 +120,7 @@ def run_reconstruction(
     table: pd.DataFrame, root: Path, cfg: dict[str, Any]
 ) -> pd.DataFrame:
     """Run the repository's standalone notebook 02 in the current Python environment."""
-    from IPython.core.interactiveshell import InteractiveShell  # noqa: PLC0415 - NP5 extra
+    from IPython.core import interactiveshell  # noqa: PLC0415 - NP5 extra
     from matplotlib import pyplot as plt  # noqa: PLC0415 - only used for reconstruction
 
     table = table.sort_values("frame_id")
@@ -187,7 +176,7 @@ def run_reconstruction(
         np.savez_compressed(tmp, frame_ids=ids, targets=targets)
     options.update(data_dir=str(run_dir), library=str(library), output_dir=str(run_dir))
     plt.switch_backend("Agg")
-    shell = InteractiveShell(user_ns={"DYNACHRON_OPTIONS": options})
+    shell = interactiveshell.InteractiveShell(user_ns={"DYNACHRON_OPTIONS": options})
     shell.safe_execfile_ipy(str(notebook), raise_exceptions=True)
     return frame_metrics(
         ids,

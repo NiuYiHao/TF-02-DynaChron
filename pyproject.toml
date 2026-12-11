@@ -60,6 +60,7 @@ test = [
   "pytest >=9",
   "pytest-cov >=7",
   "pyarrow>=14; implementation_name == 'cpython'",
+  "scipy>=1.10; implementation_name == 'cpython'",
 ]
 dev = [
   { include-group = "test" },

@@ -128,3 +128,11 @@ def test_np5_metrics_and_figure_follow_original_frame_ids(tmp_path):
         trajectory_figure(index.iloc[1:], tmp_path, options)
     with pytest.raises(ValueError, match="SHA-256"):
         trajectory_figure(index.assign(trajectory_sha256="mismatch"), tmp_path, options)
+    np.savez(
+        tmp_path / "projection_check.npz",
+        frame_ids=[2, 2, 14],
+        cc_optimized=[0.2, 0.2, 0.3],
+        cc_from_pdb=[0.2, 0.2, 0.3],
+    )
+    with pytest.raises(ValueError, match="frame ID must be unique"):
+        frame_metrics(ids, source, path, tmp_path)

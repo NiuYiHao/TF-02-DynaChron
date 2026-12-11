@@ -26,10 +26,10 @@ def read_trajectory(
     path: Path,
 ) -> tuple[NDArray[Any], NDArray[Any], tuple[Residue, ...]]:
     """Return original frame IDs, C-alpha coordinates in Å and consistent residue identities."""
-    frames = {}
-    reference_names = None
-    atoms = None
-    frame_id = None
+    frames: dict[int, list[list[float]]] = {}
+    reference_names: dict[Residue, str] | None = None
+    atoms: dict[Residue, tuple[str, list[float]]] | None = None
+    frame_id: int | None = None
     keys: tuple[Residue, ...] = ()
     with path.open(encoding="ascii") as source:
         for line in source:
@@ -238,7 +238,7 @@ def trajectory_figure(
     fig.legend(
         handles=handles,
         loc="upper center",
-        ncol=2,
+        ncols=2,
         frameon=False,
         fontsize=7.5,
         handlelength=0.8,
